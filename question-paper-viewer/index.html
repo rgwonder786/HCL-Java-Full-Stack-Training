@@ -1,1 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Paper Viewer</title>
 
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #eef2f7;
+            color: #1f2937;
+        }
+
+        header {
+            background: #123b70;
+            color: white;
+            text-align: center;
+            padding: 20px 12px;
+        }
+
+        header h1 {
+            font-size: 23px;
+            margin-bottom: 6px;
+        }
+
+        header p {
+            font-size: 13px;
+            color: #dbeafe;
+        }
+
+        .toolbar {
+            background: white;
+            padding: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 8px #00000012;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        button {
+            background: #123b70;
+            color: white;
+            border: none;
+            padding: 9px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background: #1d5da5;
+        }
+
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        #pageInfo {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .viewer {
+            padding: 20px 10px 40px;
+            display: flex;
+            justify-content: center;
+            min-height: 75vh;
+        }
+
+        canvas {
+            max-width: 100%;
+            height: auto;
+            background: white;
+            box-shadow: 0 3px 15px #00000025;
+        }
+
+        #message {
+            text-align: center;
+            padding: 30px;
+            color: #555;
+        }
+
+        footer {
+            text-align: center;
+            padding: 15px;
+            font-size: 12px;
+            color: #64748b;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Question Paper</h1>
+    <p>Online PDF Viewer</p>
+</header>
+
+<div class="toolbar">
+    <button id="prevBtn" disabled>Previous</button>
+
+    <span id="pageInfo">Loading PDF...</span>
+
+    <button id="nextBtn" disabled>Next</button>
+
+    <button id="zoomOut" disabled>-</button>
+    <button id="zoomIn" disabled>+</button>
+</div>
+
+<div class="viewer">
+    <div>
+        <p id="message">Loading question paper. Please wait...</p>
+        <canvas id="pdfCanvas" hidden></canvas>
+    </div>
+</div>
+
+<footer>
+    Please read all questions carefully.
+</footer>
+
+<script type="module">
+    import * as pdfjsLib from
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+    // PDF file stored in the same GitHub repository
+    const pdfUrl = "./questions.pdf";
+
+    const canvas = document.getElementById("pdfCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const message = document.getElementById("message");
+    const pageInfo = document.getElementById("pageInfo");
+
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const zoomIn = document.getElementById("zoomIn");
+    const zoomOut = document.getElementById("zoomOut");
+
+    let pdfDocument = null;
+    let currentPage = 1;
+    let scale = 1.2;
+    let renderTask = null;
+
+    async function loadPDF() {
+        try {
+            pdfDocument = await pdfjsLib.getDocument(pdfUrl).promise;
+
+            message.hidden = true;
+            canvas.hidden = false;
+
+            [prevBtn, nextBtn, zoomIn, zoomOut].forEach(btn => {
+                btn.disabled = false;
+            });
+
+            renderPage(currentPage);
+        } catch (error) {
+            console.error(error);
+            message.textContent =
+                "Unable to load the PDF. Please check the PDF filename and repository path.";
+        }
+    }
+
+    async function renderPage(pageNumber) {
+        if (!pdfDocument) return;
+
+        if (renderTask) {
+            renderTask.cancel();
+            renderTask = null;
+        }
+
+        const page = await pdfDocument.getPage(pageNumber);
+        const viewport = page.getViewport({ scale });
+
+        const pixelRatio = window.devicePixelRatio || 1;
+
+        canvas.width = Math.floor(viewport.width * pixelRatio);
+        canvas.height = Math.floor(viewport.height * pixelRatio);
+
+        canvas.style.width = viewport.width + "px";
+        canvas.style.height = viewport.height + "px";
+
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+        renderTask = page.render({
+            canvasContext: ctx,
+            viewport: viewport
+        });
+
+        try {
+            await renderTask.promise;
+        } catch (error) {
+            if (error.name !== "RenderingCancelledException") {
+                console.error(error);
+            }
+            return;
+        } finally {
+            renderTask = null;
+        }
+
+        currentPage = pageNumber;
+        pageInfo.textContent =
+            `Page ${currentPage} of ${pdfDocument.numPages}`;
+
+        prevBtn.disabled = currentPage <= 1;
+        nextBtn.disabled = currentPage >= pdfDocument.numPages;
+    }
+
+    prevBtn.addEventListener("click", () => {
+        if (currentPage > 1) renderPage(currentPage - 1);
+    });
+
+    nextBtn.addEventListener("click", () => {
+        if (currentPage < pdfDocument.numPages) {
+            renderPage(currentPage + 1);
+        }
+    });
+
+    zoomIn.addEventListener("click", () => {
+        scale = Math.min(scale + 0.2, 3);
+        renderPage(currentPage);
+    });
+
+    zoomOut.addEventListener("click", () => {
+        scale = Math.max(scale - 0.2, 0.6);
+        renderPage(currentPage);
+    });
+
+    loadPDF();
+</script>
+
+</body>
+</html>
