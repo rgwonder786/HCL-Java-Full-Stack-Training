@@ -1,0 +1,13 @@
+table {
+    background-color: antiquewhite;
+    width: 80%;
+    margin: 30px auto;       /* Center the table */
+    text-align: center;
+    border: 2px solid black; /* Outer border */
+    border-collapse: collapse;
+}
+
+td, th {
+    border: 1px solid black; /* Cell borders */
+    padding: 12px;
+}
